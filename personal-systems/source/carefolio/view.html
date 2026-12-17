@@ -1,0 +1,253 @@
+<div class="line">
+  <h1>Health overview</h1>
+  <span class="tag">{{vault?'Personal vault':'Sample patient'}}</span>
+</div>
+<details *ngIf="!vault">
+  <summary>{{exists?'Unlock':'Create'}} personal vault</summary>
+  <p>
+    Demo changes disappear on reload. The personal vault is encrypted in this
+    browser only. Clearing browser data removes it. There is no password
+    recovery.
+  </p>
+  <div class="row">
+    <input
+      type="password"
+      #pass
+      (input)="0"
+      placeholder="12+ character passphrase"
+    /><label [hidden]="exists"
+      >Optional encrypted backup<input
+        type="file"
+        #restore
+        accept=".vault" /></label
+    ><button
+      class="primary"
+      [disabled]="pass.value.length<12"
+      (click)="unlock(pass,restore)"
+    >
+      Open vault
+    </button>
+  </div>
+</details>
+<div class="row item">
+  <select
+    aria-label="Patient"
+    #person
+    [value]="selected()"
+    (change)="choose(person.value)"
+  >
+    <option
+      *ngFor="let p of people()"
+      [value]="p.id"
+      [selected]="p.id===selected()"
+    >
+      {{p.display}}
+    </option>
+  </select>
+  <button (click)="editProfile(false)">+ Patient</button
+  ><button *ngIf="current()" (click)="editProfile(true)">Edit profile</button>
+  <ng-container *ngIf="vault"
+    ><button (click)="backup()">Encrypted backup</button
+    ><button (click)="lock()">Lock</button></ng-container
+  >
+</div>
+<p *ngIf="message()" class="warn" role="alert">{{message()}}</p>
+<section *ngIf="editor()==='new'||editor()==='profile'">
+  <h2>Patient details</h2>
+  <form [formGroup]="profile" (ngSubmit)="saveProfile()">
+    <div class="fields">
+      <label>Full name<input required formControlName="display" /></label
+      ><label>Date of birth<input type="date" formControlName="dob" /></label
+      ><label>Allergies<input formControlName="allergies" /></label>
+    </div>
+    <button class="primary" [disabled]="busy()||profile.invalid">
+      Save patient
+    </button>
+    <button type="button" (click)="editor.set('')">Cancel</button>
+  </form>
+</section>
+<ng-container *ngIf="current() as p">
+  <ng-container *ngIf="editor()==='visit'">
+    <form [formGroup]="form" (ngSubmit)="saveVisit(file)">
+      <section>
+        <h2>Visit details</h2>
+        <div class="fields">
+          <label
+            >Local date and time<input
+              type="datetime-local"
+              formControlName="date"
+              required /></label
+          ><label
+            >Status<select formControlName="status">
+              <option *ngFor="let s of statuses">{{s}}</option>
+            </select></label
+          >
+          <label>Provider<input required formControlName="provider" /></label
+          ><label
+            >Reason for visit<input required formControlName="reason" /></label
+          ><label>Location<input formControlName="location" /></label>
+        </div>
+        <div class="fields">
+          <label
+            >Diagnoses<textarea formControlName="diagnosis"></textarea></label
+          ><label
+            >Medication changes<textarea
+              formControlName="medications"
+            ></textarea></label
+          ><label>Lab results<textarea formControlName="labs"></textarea></label
+          ><label
+            >Notes and follow-up<textarea formControlName="notes"></textarea>
+          </label>
+        </div>
+        <label
+          >Visit document · PDF up to 1 MB<input
+            type="file"
+            accept=".pdf"
+            #file /></label
+        ><button
+          type="button"
+          *ngIf="form.value.attachment"
+          (click)="form.controls.attachment.setValue('')"
+        >
+          Remove existing document
+        </button>
+      </section>
+      <section>
+        <h2>Visit costs</h2>
+        <p>
+          Enter USD amounts. This scenario applies the copay first, then the
+          remaining deductible, then coinsurance. Plan rules and limits vary.
+          Keep your original estimate when entering the processed claim.
+        </p>
+        <div class="fields">
+          <label *ngFor="let field of fields"
+            >{{field[1]}}<input
+              type="number"
+              min="0"
+              step="0.01"
+              [formControlName]="field[0]" /></label
+          ><label>Claim reference<input formControlName="claim" /></label>
+        </div>
+        <p>
+          For Processed, enter patient responsibility from your explanation of
+          benefits (EOB), including any amount already paid.
+        </p>
+        <div class="hero">
+          <small>PRE-VISIT ESTIMATE</small>
+          <h2>{{usd(draft().estimate)}}</h2>
+          Copay {{usd(draft().copay)}} + deductible {{usd(draft().deductible)}}
+          + coinsurance {{usd(draft().share)}}
+          <p *ngIf="draft().final">
+            After claim {{usd(draft().responsibility)}} · Difference
+            {{usd(draft().delta)}}
+          </p>
+        </div>
+        <button class="primary" [disabled]="busy()||form.invalid">
+          Save visit
+        </button>
+        <button type="button" (click)="editor.set('')">Cancel</button>
+        <p *ngIf="message()" class="warn">{{message()}}</p>
+      </section>
+    </form>
+  </ng-container>
+  <ng-container *ngIf="!editor()">
+    <div class="line">
+      <div>
+        <h2>{{p.display}}</h2>
+        <p>{{p.dob}} · Allergies — {{p.allergies||'Unrecorded'}}</p>
+      </div>
+      <button class="primary" (click)="edit()">
+        + Add visit or appointment
+      </button>
+    </div>
+    <div class="thirds">
+      <div class="hero">
+        <small>PAID TO DATE</small>
+        <h2>{{usd(totals().paid)}}</h2>
+        Across {{p.visits.length}} records
+      </div>
+      <section>
+        <small>PROCESSED BALANCE</small>
+        <h2>{{usd(totals().balance)}}</h2>
+        Outstanding after payments
+      </section>
+      <section>
+        <small>ESTIMATED REMAINING</small>
+        <h2>{{usd(totals().projected)}}</h2>
+        Scheduled and open claims
+      </section>
+    </div>
+    <section>
+      <div class="line">
+        <h2>Care timeline</h2>
+        <span class="tag">{{totals().upcoming}} scheduled</span>
+      </div>
+      <div class="row">
+        <input
+          class="wide"
+          #search
+          placeholder="Search providers, notes or diagnoses"
+          [value]="query()"
+          (input)="query.set(search.value)"
+        />
+        <select
+          aria-label="Status"
+          #status
+          [value]="filter()"
+          (change)="filter.set(status.value)"
+        >
+          <option>All</option>
+          <option *ngFor="let s of statuses">{{s}}</option>
+        </select>
+      </div>
+      <p *ngIf="!list().length">No matching visits.</p>
+      <article class="item" *ngFor="let v of list()">
+        <div class="line">
+          <div>
+            <small>{{v.date | date:'MMM d, y · h:mm a'}}</small>
+            <h2>{{v.reason}}</h2>
+            {{v.provider}} · {{v.location}}
+          </div>
+          <span class="tag">{{v.status}}</span>
+          <div>
+            <small>{{cost(v).final?'AFTER CLAIM':'ESTIMATED COST'}}</small>
+            <h2>{{usd(cost(v).responsibility)}}</h2>
+            {{cost(v).remaining<0?'Credit':'Remaining'}}
+            {{usd(cost(v).remaining<0?-cost(v).remaining:cost(v).remaining)}}
+          </div>
+        </div>
+        <details>
+          <summary>Medical record and cost details</summary>
+          <pre>
+Diagnosis — {{v.diagnosis}}
+Medications — {{v.medications}}
+Labs — {{v.labs}}
+Follow-up — {{v.notes}}</pre
+          >
+          <p>
+            Estimate {{usd(cost(v).estimate)}} · Paid {{usd(v.paid*100)}} ·
+            Billed {{usd(v.billed*100)}} · Plan paid {{usd(v.insurer*100)}}
+          </p>
+          <p *ngIf="cost(v).final">
+            Claim {{v.claim}} · Change from estimate {{usd(cost(v).delta)}}
+          </p>
+          <div class="row">
+            <button *ngIf="v.attachment" (click)="download(v)">
+              Download PDF</button
+            ><button (click)="remove(v)">Remove visit</button>
+          </div>
+        </details>
+        <div class="row">
+          <button (click)="edit(v)">Edit visit or claim</button
+          ><button *ngIf="v.status==='Scheduled'" (click)="event(v)">
+            Export calendar event
+          </button>
+        </div>
+      </article>
+    </section>
+    <p>
+      Personal tracker only. Appointments are not sent to a provider. Confirm
+      charges with the provider and insurer.
+    </p></ng-container
+  ></ng-container
+>
